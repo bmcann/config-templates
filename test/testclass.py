@@ -20,26 +20,23 @@ Custom TestCase
 @author: Stijn De Weirdt (Ghent University)
 """
 
-import logging
 import operator
 import os
 import shutil
+import subprocess
 import tempfile
+from pathlib import Path
 
 from unittest import TestCase
-from vsc.utils.run import run_asyncloop
 
 
 def gen_test_func(profile, regexps_tuples, **make_result_extra_flags):
     """Test function generator"""
     def test_func(self):
-        self.makeResult(profile, **make_result_extra_flags)
+        if not any(compiled for _, compiled in regexps_tuples):
+            self.fail('No regexp tests for {}'.format(profile))
 
-        # make this a test in case of failure for proper reporting
-        # -> all other tests will fail anyway
-        if not regexps_tuples:
-            self.assertTrue(False, 'No regexp tests for %s' % (profile))
-            return
+        self.makeResult(profile, **make_result_extra_flags)
 
         if self.pancout is not None:
             self.assertTrue(False, 'No json for %s (panc failed: %s)' % (profile, self.pancout))
@@ -60,18 +57,14 @@ def gen_test_func(profile, regexps_tuples, **make_result_extra_flags):
                     to_check = count_matches == count
                     extra_msg = " COUNT set: expected %s matches, all matches (%s): %s" % (count, count_matches, all_matches)
 
-                    # The negate flag is ignored when count is set.
-                    # Stating regexp foo must not appear exactly three times is overengineering this.
-                    if not op == operator.truth:
-                        extra_msg += ' (forcing operator.truth; thus ignoring flag (e.g. negate))'
-                        op[0] = operator.truth
+                check, label = op if count < 0 else (operator.truth, '')
 
                 versioninfo = ''
                 if self.VERSION is not None:
                     versioninfo = " (version %s)" % self.VERSION
                 msg = "%s%s regexp (%03d) %spattern %s%s\noutput:\n%s"
-                tup = (descr, versioninfo, idx, op[1], compiled_regexp.pattern, extra_msg, self.result)
-                self.assertTrue(op[0](to_check), msg % tup)
+                tup = (descr, versioninfo, idx, label, compiled_regexp.pattern, extra_msg, self.result)
+                self.assertTrue(check(to_check), msg % tup)
 
     return test_func
 
@@ -96,7 +89,9 @@ class RegexpTestCase(TestCase):
         No other copies are made, but this requires panc 10.1 to work.
         """
         self.servicepath = os.path.join(self.METACONFIGPATH, self.SERVICE)
-        self.tmpdir = tempfile.mkdtemp()
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.tmpdir = workspace.name
         self.extradir = os.path.join(self.tmpdir, '_extra')
         # copy metaconfig/<service>/pan directory in self.extradir directory
         # (allows to include and test the schema) this creates the correct namespace
@@ -119,16 +114,18 @@ class RegexpTestCase(TestCase):
             '--output-dir', tmpdir,
             os.path.join(self.PROFILEPATH, "%s.pan" % profile)
             ]
-        ec, out = run_asyncloop(cmd)
+        process = subprocess.run(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8"
+        )
 
         jsonfile = os.path.join(tmpdir, "%s.json" % profile)
-        if not os.path.exists(jsonfile):
-            logging.debug("No json file found for service %s and profile %s. cmd %s output %s" % (self.SERVICE, profile, cmd, out))
-            self.pancout = out
+        if process.returncode or not os.path.exists(jsonfile):
+            self.pancout = process.stderr + process.stdout or "Missing {}".format(jsonfile)
             return
 
         if self.SHOWJSON:
-            print "profile %s JSON:\n%s" % (profile, open(jsonfile).read())
+            profile_json = Path(jsonfile).read_text(encoding="utf-8")
+            print("profile {} JSON:\n{}".format(profile, profile_json))
 
         if mode is None:
             mode = ['--unittest']
@@ -137,19 +134,13 @@ class RegexpTestCase(TestCase):
             '--json', jsonfile,
             '--includepath', os.path.dirname(self.METACONFIGPATH)
             ] + mode
-        ec, out = run_asyncloop(cmd)
-        if ec > 0:
-            logging.debug("json2tt exited with non-zero ec %s: %s" % (ec, out))
-            self.json2ttout = out
+        process = subprocess.run(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8"
+        )
+        if process.returncode:
+            self.json2ttout = process.stderr + process.stdout or "Exit status {}".format(process.returncode)
             return
 
-        self.result = out
+        self.result = process.stdout
         if self.SHOWTT:
-            print "profile %s TT output:\n%s" % (profile, out)
-
-    def tearDown(self):
-        """Clean up after running testcase."""
-        try:
-            shutil.rmtree(self.tmpdir)
-        except OSError, err:
-            pass
+            print("profile {} TT output:\n{}".format(profile, self.result))

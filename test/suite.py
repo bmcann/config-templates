@@ -28,9 +28,10 @@ _absdir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if not (_reldir in sys.path or _absdir in sys.path):
     sys.path.insert(0, _absdir)
 
+import argparse
 import glob
+import logging
 import operator
-import os
 import re
 import shutil
 import tempfile
@@ -39,13 +40,11 @@ import unittest
 from unittest import TestLoader
 
 from test.testclass import RegexpTestCase, gen_test_func
-from vsc.utils.generaloption import simple_option
-from vsc.utils import fancylogger
 
 
-log = None
+log = logging.getLogger(__name__)
 
-TEST_CLASS_ATTRS = None
+TEST_CLASS_ATTRS = {}
 
 OBJECT_PROFILE_REGEX = re.compile(r'^(?:unique|(?P<object>object)|structure)\s+template\s+(?P<prof>\S+)\s*;\s*$', re.M)
 
@@ -62,7 +61,7 @@ REGEXPS_SUPPORTED_FLAGS = {
 # parse each reguar expression line
 # if count is not None, the regular expression has to match exactly this number
 # (count can be 0 to negate a single regexp)
-REGEXP_REGEXP = re.compile('^\s*(?P<regex>.*?)\s*(?:\s#{3}\sCOUNT\s(?P<count>\d+))?$')
+REGEXP_REGEXP = re.compile(r'^\s*(?P<regex>.*?)\s*(?:\s#{3}\sCOUNT\s(?P<count>\d+))?$')
 
 
 # some help / documentation
@@ -79,17 +78,15 @@ SUPPORTED_FLAGS = {
 
 def valid_flag(flag):
     """Check if flag is a valid flag"""
-    exact = [flag == k for k, v in SUPPORTED_FLAGS.items() if not v[0]]
-    prefix = [flag.startswith(k) for k, v in SUPPORTED_FLAGS.items() if v[0]]
+    exact = [flag == k for k, v in SUPPORTED_FLAGS.items() if not v[1]]
+    prefix = [flag.startswith(k) for k, v in SUPPORTED_FLAGS.items() if v[1]]
 
-    # assuming python 2.6
     return any(exact + prefix)
 
 
 def flag_help(supported=False):
     """Return some flag help. If supported, then return the list of supported flags"""
-    flags = SUPPORTED_FLAGS.keys()
-    flags.sort()
+    flags = sorted(SUPPORTED_FLAGS)
     supported_txt = "supported flags: %s" % ', '.join(flags)
     if supported:
         return supported_txt
@@ -142,7 +139,8 @@ def get_object_profiles(path):
             log.error('Found file %s in profilesdir %s without .pan extension' % (rel_fn, path))
             continue
 
-        proftxt = open(fn).read()
+        with open(fn, encoding='utf-8') as source:
+            proftxt = source.read()
         r = OBJECT_PROFILE_REGEX.search(proftxt)
         if not r:
             log.error('No valid template line found in %s' % fn)
@@ -166,7 +164,8 @@ def get_object_profiles(path):
 def parse_regexp(fn):
     """Parse a single regexp"""
     # look for 2 separators, everything after the 2nd are regexpes
-    blocks = REGEXPS_SEPARATOR_REGEX.split(open(fn).read())
+    with open(fn, encoding='utf-8') as source:
+        blocks = REGEXPS_SEPARATOR_REGEX.split(source.read())
     if not len(blocks) == REGEXPS_EXPECTED_BLOCKS:
         log.error('Found %s blocks, more/less then number of expected blocks %s' % (len(blocks), REGEXPS_EXPECTED_BLOCKS))
         return
@@ -191,11 +190,11 @@ def parse_regexp(fn):
 
         # extra check
         if not valid_flag(flag):
-            log.error('Unknown flag %s (%s). Ignoring' % (flag, flag_help(supported=True)))
-            continue
+            log.error('Unknown flag %s in %s (%s)', flag, fn, flag_help(supported=True))
+            return None
 
         if flag.startswith('metaconfigservice='):
-            extra_flags['mode'] = ('--' + flag).split('=')
+            extra_flags['mode'] = ('--' + flag).split('=', 1)
         elif flag == 'negate':
             op = [operator.not_, 'negated ']
         elif flag in REGEXPS_SUPPORTED_FLAGS:
@@ -206,8 +205,8 @@ def parse_regexp(fn):
         r_line = REGEXP_REGEXP.search(line)
         if not r_line:
             # how did we get here?
-            log.error("Invalid regular expression line %s. Skipping." % line)
-            continue
+            log.error("Invalid regular expression line %s in %s", line, fn)
+            return None
 
         regexps_str = r_line.groupdict()['regex']
         try:
@@ -216,8 +215,9 @@ def parse_regexp(fn):
             if count is None:
                 count = -1
             regexps_compiled.append([op, r, int(count)])
-        except re.error, e:
-            log.error("Failed to compile regexps_str %s with flags %s: %s. Skipping." % (regexps_str, re_flags, e))
+        except re.error as e:
+            log.error("Invalid regular expression in %s: %s", fn, e)
+            return None
 
     return description, regexps_compiled, extra_flags
 
@@ -228,7 +228,8 @@ def parse_regexps(fns):
     for fn in fns:
         result = parse_regexp(fn)
         if result is None:
-            log.error("Failed to parse regexp file %s. Skipping." % fn)
+            log.error("Failed to parse regexp file %s", fn)
+            return []
         else:
             res.append(result)
 
@@ -249,7 +250,7 @@ def get_regexps(path, profs):
     res = {}
     for regexp_name in os.listdir(path):
         if regexp_name not in profs:
-            log.error('Regexp file/dir %s found that has no profile. ignoring' % regexp_name)
+            log.debug('Regexp file/dir %s found that has no profile. ignoring' % regexp_name)
             continue
 
         # regexp_name is now name of profile
@@ -345,10 +346,9 @@ def make_tests(srvcpath, version, tests):
 
     # dict with profile as key and list of tuples with descritoin and list of compiled regexps
     regexps_map = get_regexps(regexpsdir, profiles)
+    for profile in profiles:
+        regexps_map.setdefault(profile, [])
 
-    # is there a regexp for each profile?
-    if not len(regexps_map) == len(profiles):
-        log.error("Number of regexps_map entries %s is not equal to total number of profiles %s" % (len(regexps_map), len(profiles)))
 
     return make_regexps_unittests(os.path.basename(srvcpath), profilesdir, srvcpath, regexps_map, version)
 
@@ -380,7 +380,7 @@ def validate(service=None, tests=None, path=None):
             log.error('check_pan failed for %s. Skipping' % srvc)
             continue
 
-        versions = map(os.path.basename, glob.glob(abs_srvc + '/[0-9]*'))
+        versions = sorted(os.path.basename(p) for p in glob.glob(abs_srvc + '/[0-9]*') if os.path.isdir(p))
         if versions:
             log.debug('Using versions %s for abs_srvc %s' % (versions, abs_srvc))
         else:
@@ -406,114 +406,77 @@ def exportpan(path, exportpan):
         shutil.copytree(os.path.join(path, srvc, 'pan'), pandir)
 
 
-if __name__ == '__main__':
-    # use absolute path
-    testdir = os.path.dirname(os.path.abspath(__file__))
-    basedir = os.path.dirname(testdir)
-    path = os.path.join(basedir, 'metaconfig')
+def env_flag(name):
+    return os.getenv('SUITE_{}'.format(name), '').lower() in {'1', 'true', 'yes', 'on'}
 
-    # default: use json2tt.pl from this release
-    json2tt = os.path.join(basedir, 'scripts', 'json2tt.pl')
-    # default: assume a checkout of template-library-core in same workspace
-    quattortemplatecorepath = os.path.join(os.path.dirname(basedir), 'template-library-core')
-    # create tempdir for export (has to be removed when not used!)
-    export_tmpdir = tempfile.mkdtemp(prefix='exportpan_')
 
-    opts = {
-        "service" : ("Select one service to test (when not specified, run all services)", None, "store", None, 's'),
-        "tests" : ("Select specific test for given service (when not specified, run all tests)", "strlist", "store", None, 't'),
-        "json2tt": ("Path to json2tt.pl script", None, "store", json2tt, 'j'),
-        "core" : ("Path to clone of template-library-core repo", None, "store", quattortemplatecorepath, 'C'),
-        "showjson": ("Show the generated profile JSON", None, "store_true", None, 'J'),
-        "showtt": ("Show the generated TT output for each profile", None, "store_true", None, 'T'),
-        "showflags": ("Show the flags and description and exit", None, "store_true", None),
-        "exportpan": ("Export all services pan files in proper namespace", None, "store_or_None", export_tmpdir, 'E'),
-        "jenkins": ("Extra warnings related to jenkins (are ok on non-jenkins)", None, "store_true", None),
-    }
-    go = simple_option(opts)
+def main():
+    basedir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    local_templates = os.path.join(basedir, 'metaconfig')
+    release_templates = os.path.join(
+        os.path.dirname(basedir), 'configuration-modules-core',
+        'ncm-metaconfig', 'src', 'main', 'metaconfig')
+    default_templates = local_templates if os.path.isdir(local_templates) else release_templates
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--metaconfig-dir', default=os.getenv('SUITE_METACONFIG_DIR', default_templates),
+                        help='Directory containing metaconfig service fixtures')
+    parser.add_argument('-s', '--service', default=os.getenv('SUITE_SERVICE'))
+    parser.add_argument('-t', '--tests', default=os.getenv('SUITE_TESTS'),
+                        help='Comma-separated profile names')
+    parser.add_argument('-j', '--json2tt', default=os.getenv(
+        'SUITE_JSON2TT', os.path.join(basedir, 'scripts', 'json2tt.pl')))
+    parser.add_argument('-C', '--core', default=os.getenv(
+        'SUITE_CORE', os.path.join(os.path.dirname(basedir), 'template-library-core')))
+    parser.add_argument('-E', '--exportpan', nargs='?', const='', default=os.getenv('SUITE_EXPORTPAN'),
+                        help='Export Pan templates after running the full suite')
+    for name, short in (('showjson', '-J'), ('showtt', '-T'), ('showflags', None),
+                        ('jenkins', None), ('debug', '-d')):
+        flags = ['--' + name]
+        if short:
+            flags.insert(0, short)
+        parser.add_argument(*flags, dest=name, action='store_true', default=env_flag(name.upper()))
+        parser.add_argument('--no-' + name, dest=name, action='store_false', default=argparse.SUPPRESS)
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.DEBUG if args.debug else logging.WARNING)
+    if args.showflags:
+        print(flag_help())
+        return 0
+    if args.tests and not args.service:
+        parser.error('--tests requires --service')
+    if not shutil.which('panc'):
+        parser.error('panc was not found on PATH')
+    if not os.path.isdir(args.core):
+        parser.error('template-library-core directory missing: {} (see --core)'.format(args.core))
+    path = os.path.normpath(os.path.abspath(args.metaconfig_dir))
+    if not os.path.isdir(path):
+        parser.error('metaconfig directory missing: {} (see --metaconfig-dir)'.format(path))
+    if args.exportpan is not None:
+        args.service = args.tests = None
 
-    if go.options.exportpan is None or go.options.exportpan != export_tmpdir:
-        # clean export_tmpdir up if not used
-        shutil.rmtree(export_tmpdir)
+    TEST_CLASS_ATTRS.update(JSON2TT=args.json2tt, TEMPLATE_LIBRARY_CORE=os.path.abspath(args.core),
+                            SHOWJSON=args.showjson, SHOWTT=args.showtt)
+    profiles = [name.strip() for name in args.tests.split(',')] if args.tests else None
+    suite = unittest.TestSuite(validate(path=path, service=args.service, tests=profiles))
+    if not suite.countTestCases():
+        log.error('No matching tests were found')
+        return 3
 
-    if go.options.exportpan:
-        # run all tests
-        if go.options.service or go.options.tests:
-            go.log.info('Running all tests of all services before export, ignoring selected services/tests')
-            go.options.service = None
-            go.options.tests = None
-
-    if go.options.showflags:
-        print flag_help()
-        sys.exit(0)
-
-    TEST_CLASS_ATTRS = {
-        'JSON2TT': go.options.json2tt,
-        'TEMPLATE_LIBRARY_CORE': go.options.core,
-        'SHOWJSON' : go.options.showjson,
-        'SHOWTT' : go.options.showtt,
-    }
-
-    # no tests without service
-    if go.options.tests and not go.options.service:
-        go.log.error('Tests specified but no service.')
-        sys.exit(1)
-
-    # TODO test panc version. has to be 10.1 (panc has no --version?)
-
-    # make sure temporary files can be created/used
-    fd, fn = tempfile.mkstemp()
-    os.close(fd)
-    os.remove(fn)
-    testdir = tempfile.mkdtemp()
-    for test_fn in [fn, os.path.join(testdir, 'test')]:
-        try:
-            open(fn, 'w').write('test')
-        except IOError, err:
-            go.log.error("Can't write to temporary file %s, set $TMPDIR to a writeable directory (%s)" % (fn, err))
-            sys.exit(1)
-    os.remove(fn)
-    shutil.rmtree(testdir)
-
-    # initialize logger for all the unit tests
-    fd, log_fn = tempfile.mkstemp(prefix='config-templates-metaconfig-tests-', suffix='.log')
-    os.close(fd)
-    os.remove(log_fn)
-    fancylogger.logToFile(log_fn)
-    log = fancylogger.getLogger()
-
-    candidate_tests = validate(path=path, service=go.options.service, tests=go.options.tests)
-    if not candidate_tests:
-        log.error("No tests were found. Log available at %s" % (log_fn))
-        sys.exit(3)
-
-    SUITE = unittest.TestSuite(candidate_tests)
-
-    # uses XMLTestRunner if possible, so we can output an XML file that can be supplied to Jenkins
-    xml_msg = ""
     try:
-        import xmlrunner  # requires unittest-xml-reporting package
-        xml_dir = 'test-reports'
-        res = xmlrunner.XMLTestRunner(output=xml_dir, verbosity=1).run(SUITE)
-        xml_msg = ", XML output of tests available in %s directory" % xml_dir
-    except ImportError, err:
-        msg = "xmlrunner module not available, falling back to using unittest...\n\n"
-        if go.options.jenkins:
-            log.warning(msg)
-        else:
-            log.debug(msg)
-        res = unittest.TextTestRunner().run(SUITE)
-
-
-    if not res.wasSuccessful():
-        log.error("Not all tests were successful. Log available at %s" % (log_fn))
-        sys.exit(2)
+        import xmlrunner
+    except ImportError:
+        if args.jenkins:
+            log.warning('Install unittest-xml-reporting to generate Jenkins XML reports')
+        runner = unittest.TextTestRunner()
     else:
-        if go.options.exportpan:
-            exportpan(path, go.options.exportpan)
-            print "Pan files exported to directory %s" % go.options.exportpan
+        runner = xmlrunner.XMLTestRunner(output='test-reports', verbosity=1)
+    if not runner.run(suite).wasSuccessful():
+        return 2
+    if args.exportpan is not None:
+        destination = args.exportpan or tempfile.mkdtemp(prefix='exportpan_')
+        exportpan(path, destination)
+        print('Pan files exported to {}'.format(destination))
+    return 0
 
-        fancylogger.logToFile(log_fn, enable=False)
-        for f in glob.glob('%s*' % log_fn):
-            os.remove(f)
 
+if __name__ == '__main__':
+    sys.exit(main())

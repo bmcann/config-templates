@@ -1,98 +1,123 @@
-# Config templates
+# Local ncm-metaconfig template preview
 
-We have here TT files that may generate configuration files for:
+Compile JSON profiles with `panc`, extract a service’s configuration from
+the compiled profile and render it with the Perl Template Toolkit. The included
+`tnsnames` profiles exercise the local Pan schema and TT template. The
+renderer follows the TT conventions in
+[ncm-metaconfig 26.2.0](https://github.com/quattor/configuration-modules-core/tree/configuration-modules-core-26.2.0/ncm-metaconfig).
 
-* [Apache](http://httpd.apache.org) in various circumstances
-* [nginx](http://nginx.org)
-* Many [Logstash](http://logstash.net) inputs, outputs and filters.
-* [PerfSONAR](http://perfsonar.net)
-* Some basic udev rules
-* named
-* ...
+The service pathname in a profile selects its JSON entry. The rendered text
+goes to stdout, so you can inspect it or redirect it to a local file. The
+preview covers TT rendering from plain JSON, common `CCM` TT helpers,
+and the component’s preamble and final newline. Live CCM element APIs
+(such as `CCM.element`), typed scalar conversions, `convert` rules,
+other Quattor serializers, and component actions are outside its scope.
+The script retains the legacy `json` and `general` modes. The latter
+requires Perl’s `Config::General`.
 
-And a tiny Perl script that fills them from a JSON file, if it has the
-correct structure.
+## Rocky Linux 8
 
-# Ongoing work
-
-We are in preparation of moving the legacy hpcugent files to a properly 
-structured and tested repository, that at some day should be moved to 
-the quattor project at https://github.com/quattor.
-
-The new structure consists of the following files/directories
-* the `metaconfig` directory holds all services, each with their TT files, 
-pan schema and unittest data
-* the `scripts` directory holds useful standalone scripts, in particular the 
-`json2tt.pl` script
-* `test` directory with the (Python) unittest code
-* `setup.py` is a distultils packaging file for the new code (and only the new code)
-* `NOTICE` (file as per the Apache License)
-
-Read the principles behind the structure of the metaconfig directory
-* https://github.com/hpcugent/config-templates/issues/40
-* https://github.com/hpcugent/config-templates/issues/41
-
-
-# Requirements
-
-For installation/usage:
-* perl `Template::Toolkit` (TT) version 2.25 or later (use CPAN or for src rpms on el5, el6 and el7, contact @stdweird)
-* perl `JSON::XS`
-* perl `Config::Genral`
-* perl quattor modules `CAF`, `LC`
-
-For unit-testing/development
-* recent pan-compiler (10.1 or later), with `panc` in `$PATH`
-* python `vsc-base` (`easy_install vsc-base` (use `--user` on recent systems for local install), 
-or build your own via https://github.com/hpcugent/vsc-base)
-* a local checkout of the `template-library-core` repository (https://github.com/quattor/template-library-core); by default
- in the same directory as the checkout of this repository, but can be changed via the `--core` option of the 
-unittest suite (or the `SUITE_CORE` environment variable)
-
-# Running the tests
-
-From the base of the repository, run 
-```bash
-python test/suite.py
-```
-to run all tests of all services.
-
-To run all unittests of the `example` service use
+Install the distribution’s Python 3.9, Perl, CPAN client, Java 17 runtime,
+and the tools used to install Template Toolkit from CPAN.
 
 ```bash
-python test/suite.py --service example
+sudo dnf install python39 perl perl-App-cpanminus perl-devel gcc make \
+    java-17-openjdk-headless git curl tar
+export PREVIEW_PERL="$HOME/.local/metaconfig-perl"
+cpanm --no-lwp --no-wget --mirror https://www.cpan.org --mirror-only \
+    --local-lib-contained "$PREVIEW_PERL" Template Config::General
+export PERL5LIB="$PREVIEW_PERL/lib/perl5${PERL5LIB:+:$PERL5LIB}"
 ```
 
-And to run only 2 (of possibly many others) unittests of the `example` service use
+The harness also runs with Rocky’s system Python 3.6. Use `python3.9`
+for the commands below if you prefer the separately installed interpreter.
+
+## macOS 26.7
+
+With [Homebrew](https://brew.sh/) installed, run the following. If the
+Apple Command Line Tools are missing, run `xcode-select --install` first.
 
 ```bash
-python test/suite.py --service example --tests config,simple
+brew install python@3.13 perl cpanminus openjdk@17
+export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
+export PATH="$(brew --prefix python@3.13)/libexec/bin:$(brew --prefix perl)/bin:$JAVA_HOME/bin:$PATH"
+export PREVIEW_PERL="$HOME/.local/metaconfig-perl"
+perl "$(command -v cpanm)" --no-lwp --no-wget --mirror https://www.cpan.org --mirror-only \
+    --local-lib-contained "$PREVIEW_PERL" Template Config::General
+export PERL5LIB="$PREVIEW_PERL/lib/perl5${PERL5LIB:+:$PERL5LIB}"
 ```
 
-## Other options
+Run the exports in each new shell or add them to your shell startup file.
+The harness supports Python 3.6 and newer and requires no Python packages.
+Install `unittest-xml-reporting` separately if you want Jenkins XML output.
 
-* print the generated JSON profile for each unittest using the `--showjson` option
-* print the generated TT output for each unittest using the `--showtt` option
-* export the pan schema and possible other files from the `metaconfig/$service/pan` directory 
-to a directory using the `--exportpan` option
+## Pan compiler and template library
 
-# Development example
-
-Start with forking the upstream repository https://github.com/hpcugent/config-templates, and clone your personal fork in your workspace. 
-(replace `stdweird` with your own github username). Also add the `upstream` repository (using `https` protocol).
+Use the portable archive from the [Pan 10.8 release](https://github.com/quattor/pan/releases/tag/pan-10.8)
+on either operating system.
 
 ```bash
-git clone git@github.com:stdweird/config-templates.git
-cd config-templates
-git remote add upstream https://github.com/hpcugent/config-templates
+mkdir -p "$HOME/.local/opt/panc-10.8"
+curl -fL https://github.com/quattor/pan/releases/download/pan-10.8/panc-10.8.tar.gz \
+    -o "$HOME/.local/opt/panc-10.8.tar.gz"
+tar -xzf "$HOME/.local/opt/panc-10.8.tar.gz" -C "$HOME/.local/opt/panc-10.8"
+export PATH="$HOME/.local/opt/panc-10.8/bin:$PATH"
+
+java -version
+panc --help
+perl -MTemplate -e 'print "$Template::VERSION\n"'
 ```
 
-Check your environment by running the unittests. No tests should fail when the environment is setup properly. 
-(Open an issue on github in case there is a problem you can't resolve.)
+From this repository, clone the matching Pan library and the component
+source next to it.
 
 ```bash
-python test/suite.py
+git clone --depth 1 --branch 26.2.0 https://github.com/quattor/template-library-core.git ../template-library-core
+git clone --depth 1 --branch configuration-modules-core-26.2.0 \
+    https://github.com/quattor/configuration-modules-core.git ../configuration-modules-core
 ```
+
+Pass `--core DIR` or set `SUITE_CORE` if the Pan library lives elsewhere.
+The suite uses this checkout’s `metaconfig/` directory when present and
+otherwise looks for the sibling component checkout. Set
+`--metaconfig-dir DIR` or `SUITE_METACONFIG_DIR` to choose a fixture tree
+explicitly.
+
+## Worked example with chrony.conf
+
+Run the upstream chrony test profile through the local harness. This
+compiles and validates the Pan profile, renders the TT template, and checks
+the resulting text against the release’s expected regular expressions.
+
+```bash
+python3 test/suite.py --service chrony --tests config --showtt
+```
+
+Add `--showjson` to inspect the compiled profile. Use `--showflags` for the
+supported regexp flags.
+
+To save the result as a file, stage the release’s chrony Pan files under
+their declared namespace and run the compiler and renderer directly.
+
+```bash
+quattor_main=../configuration-modules-core/ncm-metaconfig/src/main
+chrony="$quattor_main/metaconfig/chrony"
+profiles="$chrony/tests/profiles"
+work=$(mktemp -d)
+
+mkdir -p "$work/pan/metaconfig/chrony"
+cp "$chrony/pan/"*.pan "$work/pan/metaconfig/chrony/"
+panc --formats json --include-path "$profiles:$work/pan:../template-library-core" \
+    --output-dir "$work" "$profiles/config.pan"
+perl scripts/json2tt.pl --json "$work/config.json" \
+    --metaconfigservice /etc/chrony.conf --includepath "$quattor_main" > "$work/chrony.conf"
+cat "$work/chrony.conf"
+```
+
+For an existing compiled profile, substitute its JSON path and the
+configured service pathname in the last command. To try a local TT
+override, put it under a local `metaconfig/` tree and pass
+`--includepath "$PWD:$quattor_main"` to search the local template first.
 
 ## Add new service
 
@@ -296,7 +321,7 @@ The filename `simple` has to match the object template you want to test with (in
 
 You can verify this single unittest for the `example` service using
 ```bash
-python ../../test/suite.py --service example --tests simple
+python3 ../../test/suite.py --service example --tests simple
 ```
 
 ### config based unittest
@@ -416,7 +441,7 @@ Mind that the order of occurrence is not tested.
 
 You can verify this single unittest for the `example` service using
 ```bash
-python ../../test/suite.py --service example --tests config
+python3 ../../test/suite.py --service example --tests config
 ```
 
 (this will run all 4 regexps files)
@@ -446,71 +471,4 @@ tests/profiles/simple.pan
 ```
 
 Also see https://github.com/hpcugent/config-templates/pull/50
-
-## Usage with ncm-metaconfig
-
-## Unittest suite help 
-
-```bash
-python test/suite.py -h
-```
-
-```
-Usage: suite.py [options]
-
-
-  Usage: "python -m test.suite" or "python test/suite.py"
-
-  @author: Stijn De Weirdt (Ghent University)
-
-Options:
-  -h              show short help message and exit
-  -H              show full help message and exit
-
-  Main options (configfile section MAIN):
-    -C CORE       Path to clone of template-library-core repo (def /home/stdweird/.git/github.ugent/template-library-core)
-    -E EXPORTPAN  Export all services pan files in proper namespace (def /tmp/exportpan_2TpwtB)
-    -j JSON2TT    Path to json2tt.pl script (def /home/stdweird/.git/github.ugent/config-templates/scripts/json2tt.pl)
-    -s SERVICE    Select one service to test (when not specified, run all services)
-    -J            Show the generated profile JSON
-    -T            Show the generated TT output for each profile
-    -t TESTS      Select specific test for given service (when not specified, run all tests) (type comma-separated list)
-
-  Debug and logging options (configfile section MAIN):
-    -d            Enable debug log mode (def False)
-
-Boolean options support disable prefix to do the inverse of the action, e.g. option --someopt also supports --disable-someopt.
-
-All long option names can be passed as environment variables. Variable name is SUITE_<LONGNAME> eg. --some-opt is same as setting SUITE_SOME_OPT in
-the environment.
-```
-
-* try --help for long option names
-* the defaults for `CORE` and `JSON2TT` are generated at runtime, so the output might be different on your system.
-
-
-## Suported flags
-
-Query the supported flags of the regexps files via the `--showflags` option
-```bash
-python test/suite.py --showflags
-```
-gives
-
-```
-supported flags: I, M, caseinsensitive, metaconfigservice=, multiline, negate
-    I: alias for "caseinsensitive"
-    M: shorthand for "multiline"
-    caseinsensitive: Perform case-insensitive matches
-    metaconfigservice=: Look for module/contents in the expected metaconfig component path for the service
-    multiline: Treat all regexps as multiline regexps
-    negate: Negate all regexps (none of the regexps can match) (not applicable when COUNT is set for individual regexp)
-```
-
-## TODO
-
-See https://github.com/hpcugent/config-templates/issues, in particular
-
-* make the rpm without `egg-info` https://github.com/hpcugent/config-templates/issues/52
-
 
