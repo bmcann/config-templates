@@ -42,10 +42,22 @@ brew install python@3.13 perl cpanminus openjdk@17
 export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
 export PATH="$(brew --prefix python@3.13)/libexec/bin:$(brew --prefix perl)/bin:$JAVA_HOME/bin:$PATH"
 export PREVIEW_PERL="$HOME/.local/metaconfig-perl"
-perl "$(command -v cpanm)" --no-lwp --no-wget --mirror https://www.cpan.org --mirror-only \
-    --local-lib-contained "$PREVIEW_PERL" Template Config::General
+command -v cpanm >/dev/null &&
+    perl "$(command -v cpanm)" --no-lwp --no-wget --mirror https://www.cpan.org --mirror-only \
+        --local-lib-contained "$PREVIEW_PERL" Template Config::General
 export PERL5LIB="$PREVIEW_PERL/lib/perl5${PERL5LIB:+:$PERL5LIB}"
 ```
+
+If `command -v cpanm` prints nothing, check that Homebrew's `bin`
+directory is on your `PATH` and that `brew install cpanminus` succeeded.
+If installation starts but appears idle, add `--verbose` to see downloads,
+build commands, and tests.
+
+If `whereis java` reports `/usr/bin/java` but `java -version` says it
+cannot locate a runtime, macOS has found its Java launcher. Install
+`openjdk@17` and run the `JAVA_HOME` and `PATH` exports above in the same
+shell where you run `panc`. Check with `command -v java` and
+`java -version`.
 
 Run the exports in each new shell or add them to your shell startup file.
 The harness supports Python 3.6 and newer and requires no Python packages.
