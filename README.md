@@ -140,36 +140,32 @@ service.
 Add the arguments `--showjson` to inspect the compiled profile. Use `--showflags`
 to print the supported regexp flags.
 
-
-
-
-Not sure what this does.
-
-To save the result as a file, stage the release’s chrony Pan files under
-their declared namespace and run the compiler and renderer directly.
-
+- To save both the compiled profile and the rendered config file, stage the pan
+files for the `chrony` metaconfig service under their declared namespace, run
+the compiler then the renderer directly like so:
 ```bash
 quattor_main=../configuration-modules-core/ncm-metaconfig/src/main
-chrony="$quattor_main/metaconfig/chrony"
-profiles="$chrony/tests/profiles"
+service="chrony"
+service_path="$quattor_main/metaconfig/$service"
+profiles="$service_path/tests/profiles"
 work=$(mktemp -d)
 
-mkdir -p "$work/pan/metaconfig/chrony"
-cp "$chrony/pan/"*.pan "$work/pan/metaconfig/chrony/"
+mkdir -p "$work/pan/metaconfig/$service"
+cp "$service_path/pan/"*.pan "$work/pan/metaconfig/$service/"
 panc --formats json --include-path "$profiles:$work/pan:../template-library-core" \
     --output-dir "$work" "$profiles/config.pan"
 perl scripts/json2tt.pl --json "$work/config.json" \
-    --metaconfigservice /etc/chrony.conf --includepath "$quattor_main" > "$work/chrony.conf"
-cat "$work/chrony.conf"
+    --metaconfigservice /etc/$service.conf --includepath "$quattor_main" > "$work/$service.conf"
+cat "$work/$service.conf"
 ```
 
-For an existing compiled profile, substitute its JSON path and the
-configured service pathname in the last command. To try a local TT
-override, put it under a local `metaconfig/` tree and pass
-`--includepath "$PWD:$quattor_main"` to search the local template first.
+To render the configuration file from an existing profile, pass the path to that
+profile using the `--json` argument when invoking `perl scripts/json2tt.pl ...`.
 
-
-
+To test an alternative version of the pan code, change into another `metaconfig/`
+directory and use this argument, `--includepath "$PWD:$quattor_main"`, when
+invoking `perl scripts/json2tt.pl ...` to search for the alternative template
+collection first.
 
 ## Create a New Metaconfig Service
 
