@@ -36,13 +36,14 @@ code base should also work on EL9 and EL10 without issue.
 dnf install java-17-openjdk-headless curl gcc git make tar
 ```
 
-- Choose your installation source for the Perl Template Toolkit:
-As an RPM from EPEL:
+Choose your installation source for the Perl Template Toolkit.
+
+- As an RPM from the EPEL repository:
 ```bash
 dnf install perl-Template-Toolkit perl-devel
 ```
 
-Or from CPAN:
+- Or as a Perl module from CPAN:
 ```bash
 dnf install perl-App-cpanminus perl-devel
 export PREVIEW_PERL="$HOME/.local/metaconfig-perl"
