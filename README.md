@@ -15,10 +15,14 @@ The pathname of the service in the profile selects the JSON code that determines
 the content of the configuration file. The rendered configuration file is sent
 to stdout, so the user can inspect it or redirect it to a local file. The
 previewer covers TT rendering from JSON data, common `CCM` TT helpers, the
-component’s preamble and the final newline. Live CCM element APIs (such as
-`CCM.element`), typed scalar conversions, `convert` rules, other Quattor
-serialisers and component actions are outside its scope. The previewer retains
-the legacy `json` and `general` modes, the latter requires Perl’s `Config::General`.
+component’s preamble and the final newline.
+
+REVIEW THIS SECTION
+Live CCM element APIs (such as `CCM.element`), typed scalar conversions,
+`convert` rules, other Quattor serialisers and component actions are outside
+its scope. The previewer retains the legacy `json` and `general` modes, the
+latter requires Perl’s `Config::General`.
+END
 
 # Installation
 
@@ -176,7 +180,7 @@ non-existing `example` service) and set the variable `service` in your shell
 service=example
 ```
 
-### Target
+### Example Service
 
 Our `example` service requires a text config file in `/etc/example/exampled.conf` and has following structure:
 ```
@@ -188,34 +192,41 @@ name = {
 }
 ```
 
-Where following fields are mandatory:
+The following fields within the file are mandatory:
 * `hosts`: a comma-separated list of hostnames
 * `port`: an integer
 * `master`: boolean, which as possible values of `TRUE` or `FALSE` 
 * `description`: a quoted string 
 
-The service has also an optional fields `option`, also a quoted string.
+The service has also an optional fields:
+* `option`: also a quoted string
 
-Upon changes of the config file, the `exampled` service needs to be restarted.
+Upon changes to the contents of the file, the `exampled` daemon needs to be restarted.
 
-This type of configuration is ideally suited for metaconfig and TT.
+This type of configuration is ideally suited to metaconfig and template toolkit.
 
-### Prepare
+### Create an Initial Structure for the New Service
 
-Make a new branch where you will work in and that you will use to create the pull-request (PR) when finished:
+- Change directory into the `configuration-modules-core` repository:
+```bash
+cd ../configuration-modules-core
+```
+
+- Create a new branch where you will work and from where you will create the
+pull-request when finished:
 ```bash
 git checkout -b ${service}_service
 ```
 
-Create the initial directory structure.
+- Create the initial directory structure for the service:
 ```bash
-cd metaconfig
+cd ncm-metaconfig/src/main/metaconfig
 mkdir -p $service/tests/{profiles,regexps} $service/pan
 ```
 
-Add some typical files (some of the files are not mandatory, 
-but are simply best practice).
-
+- Create the pan templates (config.pan and schema.pan) for the service, an
+object template for the pan compiler to compile and regular expressions required
+for testing:
 ```bash
 cd $service
 
@@ -227,17 +238,20 @@ mkdir tests/regexps/config
 echo -e 'Base test for config\n---\nmultiline\n---\n$wontmatch^\n' > tests/regexps/config/base
 ```
 
-Commit this initial structure
+- Commit this initial structure:
 ```bash
 git add ./
 git commit -a -m "Initial structure for service ${service}."
 ```
 
-## Create the schema
+### Define the Schema for the Example Service
 
-The schema needs to be created in the `pan` subdirectory of the service directory
-`metaconfig/$service`. The file should be called `schema.pan`.
+We created the schema in the `pan` subdirectory of the service directory,
+`metaconfig/$service`. This file is named `schema.pan` and contains the
+appropriate template declaration but no pan code so far.
 
+- Add the include statement and type declaration in the example below to
+`schema.pan`:
 ```pan
 declaration template metaconfig/example/schema;
 
@@ -253,16 +267,18 @@ type example_service = {
 
 ```
 
-* `long`, `boolean` and `string` are pan builtin types (see the panbook for more info)
+* `long`, `boolean` and `string` are pan builtin types (see the panbook for more info).
 * `type_hostname` is a type that is available from the main `pan/types` template as part of the core template library.
-* the template namespace `metaconfig/example` does not match the location of the file, but this is intentional 
-and is resolved by the `suite.py` test.
+* The template namespace `metaconfig/example` does not match the location of the file, but this is intentional and is resolved by the `suite.py` test.
 
-## Create config template for metaconfig component (optional)
+### Create a Config Template for the Metaconfig Service (optional)
 
-A reference config file can now also be created, with e.g. the type binding to the correct path and configuration of the
-restart action and the TT module to load. The file `config.pan` should be created in the same `pan` directory as `schema.pan`.
+We created a reference config file in the `pan` subdirectory of the service
+directory, `metaconfig/$service`. This file is named `config.pan` and contains
+the appropriate template declaration but no pan code so far.
 
+- Add the type binding to the correct file path, the configuration of the
+restart action and the configuration of the TT module to be loaded:
 ```pan
 unique template metaconfig/example/config;
 
@@ -276,30 +292,37 @@ prefix "/software/components/metaconfig/services/{/etc/example/exampled.conf}";
 
 ```
 
-This will expect the TT module with relative filename `example/main.tt`.
+This will expect a TT module with relative filename `example/main.tt`.
 
-## Make TT file to match desired output
+### Create the TT File
 
-Create the `main.tt` file with content in the `metaconfig/$service` directory
-
+- Create the `main.tt` file with this contents in the `metaconfig/$service` directory:
 ```
 name = {
 [% FILTER indent -%]
-hosts = [% hosts.join(',') %]
-port = [% port %]
-master = [% master ? "TRUE" : "FALSE" %]
-description = "[% description %]"
-[%     IF option.defined -%]
-option = "[% option %]"
+[%     FOREACH pair IN CCM.contents.pairs -%]
+[%         IF CCM.is_list(pair.value) -%]
+[% pair.key %] = [% pair.value.join(',') %]
+[%         ELSIF pair.value.is_boolean -%]
+[% pair.key %] = [% pair.value ? 'TRUE' : 'FALSE' %]
+[%         ELSIF pair.value.is_long -%]
+[% pair.key %] = [% pair.value %]
+[%         ELSE -%]
+[% pair.key %] = "[% pair.value %]"
+[%         END -%]
 [%     END -%]
 [% END -%]
 }
 ```
 
-* `FILTER indent` creates the indentation
-* TT is known for newline issues, so be careful if the config files are sensitive to this.
+* `FILTER indent` creates the indentation in the rendered config file.
+* The TT file formats lists of strings, booleans, and integers by type.
+* Remaining values in this schema are strings and are quoted.
+* The previewer supports the same `is_boolean` and `is_long` predicates used by Quattor for these types.
+* Absent optional fields have no pair to render.
+* TT is known for newline issues, so be careful if the config files are sensitive to this (is this still an issue 11 years later?).
 
-## Add unittests
+### Add Unit Tests
 
 Each unittest consists of 2 parts:
 * An object template that will generate the profile

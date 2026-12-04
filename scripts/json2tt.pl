@@ -31,6 +31,7 @@ Shows the actual options.
 
 use strict;
 use warnings;
+use B qw(svref_2object SVf_IOK);
 use Cwd qw(abs_path);
 use Data::Dumper;
 use Encode qw(encode);
@@ -151,6 +152,13 @@ if (!defined($opts{template}) && defined($module) && $module eq 'json') {
             return scalar grep { defined($_) && !ref($_) && $_ eq $value } @$list;
         },
     };
+
+    # Provide the Quattor scalar predicates used by TT templates without
+    # wrapping JSON values. An integer flag distinguishes 800 from "800".
+    Template::Stash->define_vmethod('scalar', 'is_boolean', sub { JSON::PP::is_bool($_[0]) });
+    Template::Stash->define_vmethod('scalar', 'is_long', sub {
+        return defined($_[0]) && !ref($_[0]) && (svref_2object(\$_[0])->FLAGS & SVf_IOK) != 0;
+    });
 
     local $Template::Stash::PRIVATE = undef;
     my $tt = Template->new({
