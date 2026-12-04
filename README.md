@@ -1,36 +1,42 @@
 # Local previewer for config files rendered by ncm-metaconfig
 
-This previewer compiles JSON profiles with `panc`, extracts a service’s
-configuration from the compiled profile and renders it with the Perl's Template
-Toolkit.
+This previewer compiles JSON profiles with `panc` (the Pan language compiler),
+reads the configuration for the metaconfig service from the compiled profile
+and renders the configuration file with the Perl Template Toolkit.
 
 This project was originally produced by Stijn De Weirdt in the HPC team at [Ghent
 University](https://www.ugent.be/hpc/en) but it has been unmaintained since 2015.
-However, this fork of the project seeks to modernise the code base for:
+However I find this previewer very useful for the rapid development of metaconfig
+services, so this fork of the original project seeks to modernise the code base for:
 - Python >= 3.6
 - Quattor = 26.2.0
 
-The service pathname in a profile selects its JSON entry. The rendered text
-goes to stdout, so you can inspect it or redirect it to a local file. The
-preview covers TT rendering from plain JSON, common `CCM` TT helpers,
-and the component’s preamble and final newline. Live CCM element APIs
-(such as `CCM.element`), typed scalar conversions, `convert` rules,
-other Quattor serializers, and component actions are outside its scope.
-The script retains the legacy `json` and `general` modes. The latter
-requires Perl’s `Config::General`.
+The pathname of the service in the profile selects the JSON code that determines
+the content of the configuration file. The rendered configuration file is sent
+to stdout, so the user can inspect it or redirect it to a local file. The
+previewer covers TT rendering from JSON data, common `CCM` TT helpers, the
+component’s preamble and the final newline. Live CCM element APIs (such as
+`CCM.element`), typed scalar conversions, `convert` rules, other Quattor
+serialisers and component actions are outside its scope. The previewer retains
+the legacy `json` and `general` modes, the latter requires Perl’s `Config::General`.
+
+# Installation
+
+We shall consider installation on the user's local machine running either Rocky
+Linux 8 (or later) or MacOS 27 (Tahoe).
 
 ## Rocky Linux 8
 
 Python and Perl should be present on the system as standard. Python 3.6 and
-Perl 5.26 which ships with EL8 are modern enough for this update, however, the
+Perl 5.26, which ship with EL8, are modern enough for this project, however, the
 code base should also work on EL9 and EL10 without issue.
 
-- Install the base packages:
+- Install the prerequisites:
 ```bash
 dnf install java-17-openjdk-headless curl gcc git make tar
 ```
 
-- Choose your installation source for Perl's Template Toolkit:
+- Choose your installation source for the Perl Template Toolkit:
 As an RPM from EPEL:
 ```bash
 dnf install perl-Template-Toolkit perl-devel
@@ -47,43 +53,41 @@ export PERL5LIB="$PREVIEW_PERL/lib/perl5${PERL5LIB:+:$PERL5LIB}"
 ## MacOS 26.7
 
 Perl is installed on the system as standard, but a Python interpreter will be
-required. Perl 5.34 that ships with MacOS 26.7 is modern enough for this update.
+required. Perl 5.34, which ships with MacOS 26.7, is modern enough for this project.
 
-With [Homebrew](https://brew.sh/) installed, run the following. If the
-Apple Command Line Tools are missing, run `xcode-select --install` first.
+- If the Apple Command Line Tools are missing, run:
+```zsh
+xcode-select --install
+```
 
+- With [Homebrew](https://brew.sh/) installed, install the prerequisites:
 ```zsh
 brew install python@3.13 perl cpanminus openjdk@17
 export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
 export PATH="$(brew --prefix python@3.13)/libexec/bin:$(brew --prefix perl)/bin:$JAVA_HOME/bin:$PATH"
 export PREVIEW_PERL="$HOME/.local/metaconfig-perl"
-command -v cpanm >/dev/null &&
-    perl "$(command -v cpanm)" --no-lwp --no-wget --mirror https://www.cpan.org --mirror-only --local-lib-contained "$PREVIEW_PERL" Template Config::General
+command -v cpanm >/dev/null && perl "$(command -v cpanm)" --no-lwp --no-wget --mirror https://www.cpan.org --mirror-only --local-lib-contained "$PREVIEW_PERL" Template Config::General
 export PERL5LIB="$PREVIEW_PERL/lib/perl5${PERL5LIB:+:$PERL5LIB}"
 ```
 
-If `command -v cpanm` prints nothing, check that Homebrew's `bin`
-directory is on your `PATH` and that `brew install cpanminus` succeeded.
-If installation starts but appears idle, add `--verbose` to see downloads,
-build commands, and tests.
+If `command -v cpanm` prints nothing, check that Homebrew's `bin` directory is
+on your `PATH` and that `brew install cpanminus` succeeded. If installation
+starts but appears idle, add `--verbose` to see downloads, build commands and
+tests.
 
-If `whereis java` reports `/usr/bin/java` but `java -version` says it
-cannot locate a runtime, MacOS has found its Java launcher. Install
-`openjdk@17` and run the `JAVA_HOME` and `PATH` exports above in the same
-shell where you run `panc`. Check with `command -v java` and
-`java -version`.
+If `whereis java` reports `/usr/bin/java` but `java -version` says it cannot
+locate a runtime environment, MacOS has only found its Java launcher. Install
+`openjdk@17` and run the `JAVA_HOME` and `PATH` export lines in the above code
+block in the same shell where you will run `panc`. Check with `command -v java`
+and `java -version`.
 
+The previewer supports Python 3.6 and newer and requires no further Python
+packages. However, you may want to install `unittest-xml-reporting` if you want
+Jenkins XML output.
 
+## Both Environments: Install the Pan Compiler and Quattor's Template Library
 
-
-Run the exports in each new shell or add them to your shell startup file.
-The harness supports Python 3.6 and newer and requires no Python packages.
-Install `unittest-xml-reporting` separately if you want Jenkins XML output.
-
-## Pan compiler and Quattor's template library
-
-- Install the Pan compiler as a Java archive from the [Pan 10.8 release](https://github.com/quattor/pan/releases/tag/pan-10.8)
-on either Linux or Mac.
+- Install the Pan compiler as a Java archive from the [Pan 10.8 release](https://github.com/quattor/pan/releases/tag/pan-10.8):
 ```bash
 mkdir -p "$HOME/.local/opt/panc-10.8"
 curl -fL https://github.com/quattor/pan/releases/download/pan-10.8/panc-10.8.tar.gz -o "$HOME/.local/opt/panc-10.8.tar.gz"
@@ -91,43 +95,54 @@ tar -xzf "$HOME/.local/opt/panc-10.8.tar.gz" -C "$HOME/.local/opt/panc-10.8"
 export PATH="$HOME/.local/opt/panc-10.8/bin:$PATH"
 ```
 
-- Test the environment to see if the Java runtime environment returns a version,
-if the Pan compiler prints its help message and if Template Toolkit 
+- Test the environment to see if the Java runtime environment prints its version
+number, if the Pan compiler prints its help message and if the required Perl
+modules print their version numbers:
 ```bash
 java -version
 panc --help
 perl -MTemplate -e 'print "$Template::VERSION\n"'
+perl -MJSON::XS -e 'print "$JSON::XS::VERSION\n"'
+perl -MConfig::General -e 'print "$Config::General::VERSION\n"'
 ```
 
 - From this repository, clone the matching Pan library and the component source
-next to it.
-
+next to it:
 ```bash
-git clone --depth 1 --branch 26.2.0 https://github.com/quattor/template-library-core.git ../template-library-core
+git clone --depth 1 --branch 26.2.0 https://github.com/quattor/template-library-core.git \
+    ../template-library-core
 git clone --depth 1 --branch configuration-modules-core-26.2.0 \
     https://github.com/quattor/configuration-modules-core.git ../configuration-modules-core
 ```
 
-Pass `--core DIR` or set `SUITE_CORE` if the Pan library lives elsewhere.
+Pass `--core DIR` or set `SUITE_CORE` as an environment variable if your clone
+of `template-library-core` is present in a location other than the one in this
+example when invoking `python3 test/suite.py ...`
 
+The previewer uses this checkout’s `metaconfig/` directory when present,
+otherwise it looks for the sibling component checkout. Pass
+`--metaconfig-dir DIR` or set `SUITE_METACONFIG_DIR` as an environment variable
+to choose a different location for the `metaconfig/` directory to be used.
 
-The suite uses this checkout’s `metaconfig/` directory when present and
-otherwise looks for the sibling component checkout. Set
-`--metaconfig-dir DIR` or `SUITE_METACONFIG_DIR` to choose a fixture tree
-explicitly.
+## Worked Example with chrony.conf
 
-## Worked example with chrony.conf
-
-Run the upstream chrony test profile through the local harness. This
-compiles and validates the Pan profile, renders the TT template, and checks
-the resulting text against the release’s expected regular expressions.
-
+- Run the upstream chrony test profile through the local previewer:
 ```bash
 python3 test/suite.py --service chrony --tests config --showtt
 ```
 
-Add `--showjson` to inspect the compiled profile. Use `--showflags` for the
-supported regexp flags.
+This compiles the JSON profile, with validation according to the schema defined,
+renders the chrony.conf configuration file and checks the text produced against
+the regular expressions defined in the test directory of the chrony metaconfig
+service.
+
+Add the arguments `--showjson` to inspect the compiled profile. Use `--showflags`
+to print the supported regexp flags.
+
+
+
+
+Not sure what this does.
 
 To save the result as a file, stage the release’s chrony Pan files under
 their declared namespace and run the compiler and renderer directly.
@@ -152,17 +167,21 @@ configured service pathname in the last command. To try a local TT
 override, put it under a local `metaconfig/` tree and pass
 `--includepath "$PWD:$quattor_main"` to search the local template first.
 
-## Add new service
 
-Pick a good and relevant name for the service (in this case we will add the non-existing `example` service), 
-and set the variable `service` in your shell (it is used in further command-line examples).
+
+
+## Create a New Metaconfig Service
+
+- Pick a good and relevant name for the service (in this case we will add the
+non-existing `example` service) and set the variable `service` in your shell
+(it is used in further command-line examples):
 ```bash
 service=example
 ```
 
 ### Target
 
-Our `example` service requires a text config file in `/etc/example/exampled.conf` and has following structure
+Our `example` service requires a text config file in `/etc/example/exampled.conf` and has following structure:
 ```
 name = {
     hosts = server1,server2
@@ -172,10 +191,10 @@ name = {
 }
 ```
 
-where following fields are mandatory:
-* `hosts`: a comma separated list of hostnames
+Where following fields are mandatory:
+* `hosts`: a comma-separated list of hostnames
 * `port`: an integer
-* `master`: boolean with possible values `TRUE` or `FALSE` 
+* `master`: boolean, which as possible values of `TRUE` or `FALSE` 
 * `description`: a quoted string 
 
 The service has also an optional fields `option`, also a quoted string.
@@ -186,7 +205,7 @@ This type of configuration is ideally suited for metaconfig and TT.
 
 ### Prepare
 
-Make a new branch where you will work in and that you will use to create the pull-request (PR) when finished
+Make a new branch where you will work in and that you will use to create the pull-request (PR) when finished:
 ```bash
 git checkout -b ${service}_service
 ```
