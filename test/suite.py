@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 #
 # Distributed under the Apache License, Version 2.0 (the
 # "License"); you may not use this file except in compliance
@@ -15,7 +15,7 @@
 #
 #
 """
-Usage: "python -m test.suite" or "python test/suite.py"
+Usage: "python3 -m test.suite" or "python3 test/suite.py"
 
 @author: Stijn De Weirdt (Ghent University)
 """
