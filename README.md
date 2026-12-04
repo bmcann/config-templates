@@ -1,10 +1,14 @@
-# Local ncm-metaconfig template preview
+# Local previewer for config files rendered by ncm-metaconfig
 
-Compile JSON profiles with `panc`, extract a service’s configuration from
-the compiled profile and render it with the Perl Template Toolkit. The included
-`tnsnames` profiles exercise the local Pan schema and TT template. The
-renderer follows the TT conventions in
-[ncm-metaconfig 26.2.0](https://github.com/quattor/configuration-modules-core/tree/configuration-modules-core-26.2.0/ncm-metaconfig).
+This previewer compiles JSON profiles with `panc`, extracts a service’s
+configuration from the compiled profile and renders it with the Perl's Template
+Toolkit.
+
+This project was originally produced by Stijn De Weirdt in the HPC team at [Ghent
+University](https://www.ugent.be/hpc/en) but it has been unmaintained since 2015.
+However, this fork of the project seeks to modernise the code base for:
+- Python >= 3.6
+- Quattor = 26.2.0
 
 The service pathname in a profile selects its JSON entry. The rendered text
 goes to stdout, so you can inspect it or redirect it to a local file. The
@@ -17,34 +21,44 @@ requires Perl’s `Config::General`.
 
 ## Rocky Linux 8
 
-Install the distribution’s Python 3.9, Perl, CPAN client, Java 17 runtime,
-and the tools used to install Template Toolkit from CPAN.
+Python and Perl should be present on the system as standard. Python 3.6 and
+Perl 5.26 which ships with EL8 are modern enough for this update, however, the
+code base should also work on EL9 and EL10 without issue.
 
+- Install the base packages:
 ```bash
-sudo dnf install python39 perl perl-App-cpanminus perl-devel gcc make \
-    java-17-openjdk-headless git curl tar
+dnf install java-17-openjdk-headless curl gcc git make tar
+```
+
+- Choose your installation source for Perl's Template Toolkit:
+As an RPM from EPEL:
+```bash
+dnf install perl-Template-Toolkit perl-devel
+```
+
+Or from CPAN:
+```bash
+dnf install perl-App-cpanminus perl-devel
 export PREVIEW_PERL="$HOME/.local/metaconfig-perl"
-cpanm --no-lwp --no-wget --mirror https://www.cpan.org --mirror-only \
-    --local-lib-contained "$PREVIEW_PERL" Template Config::General
+cpanm --no-lwp --no-wget --mirror https://www.cpan.org --mirror-only --local-lib-contained "$PREVIEW_PERL" Template Config::General
 export PERL5LIB="$PREVIEW_PERL/lib/perl5${PERL5LIB:+:$PERL5LIB}"
 ```
 
-The harness also runs with Rocky’s system Python 3.6. Use `python3.9`
-for the commands below if you prefer the separately installed interpreter.
+## MacOS 26.7
 
-## macOS 26.7
+Perl is installed on the system as standard, but a Python interpreter will be
+required. Perl 5.34 that ships with MacOS 26.7 is modern enough for this update.
 
 With [Homebrew](https://brew.sh/) installed, run the following. If the
 Apple Command Line Tools are missing, run `xcode-select --install` first.
 
-```bash
+```zsh
 brew install python@3.13 perl cpanminus openjdk@17
 export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
 export PATH="$(brew --prefix python@3.13)/libexec/bin:$(brew --prefix perl)/bin:$JAVA_HOME/bin:$PATH"
 export PREVIEW_PERL="$HOME/.local/metaconfig-perl"
 command -v cpanm >/dev/null &&
-    perl "$(command -v cpanm)" --no-lwp --no-wget --mirror https://www.cpan.org --mirror-only \
-        --local-lib-contained "$PREVIEW_PERL" Template Config::General
+    perl "$(command -v cpanm)" --no-lwp --no-wget --mirror https://www.cpan.org --mirror-only --local-lib-contained "$PREVIEW_PERL" Template Config::General
 export PERL5LIB="$PREVIEW_PERL/lib/perl5${PERL5LIB:+:$PERL5LIB}"
 ```
 
@@ -54,34 +68,39 @@ If installation starts but appears idle, add `--verbose` to see downloads,
 build commands, and tests.
 
 If `whereis java` reports `/usr/bin/java` but `java -version` says it
-cannot locate a runtime, macOS has found its Java launcher. Install
+cannot locate a runtime, MacOS has found its Java launcher. Install
 `openjdk@17` and run the `JAVA_HOME` and `PATH` exports above in the same
 shell where you run `panc`. Check with `command -v java` and
 `java -version`.
+
+
+
 
 Run the exports in each new shell or add them to your shell startup file.
 The harness supports Python 3.6 and newer and requires no Python packages.
 Install `unittest-xml-reporting` separately if you want Jenkins XML output.
 
-## Pan compiler and template library
+## Pan compiler and Quattor's template library
 
-Use the portable archive from the [Pan 10.8 release](https://github.com/quattor/pan/releases/tag/pan-10.8)
-on either operating system.
-
+- Install the Pan compiler as a Java archive from the [Pan 10.8 release](https://github.com/quattor/pan/releases/tag/pan-10.8)
+on either Linux or Mac.
 ```bash
 mkdir -p "$HOME/.local/opt/panc-10.8"
-curl -fL https://github.com/quattor/pan/releases/download/pan-10.8/panc-10.8.tar.gz \
-    -o "$HOME/.local/opt/panc-10.8.tar.gz"
+curl -fL https://github.com/quattor/pan/releases/download/pan-10.8/panc-10.8.tar.gz -o "$HOME/.local/opt/panc-10.8.tar.gz"
 tar -xzf "$HOME/.local/opt/panc-10.8.tar.gz" -C "$HOME/.local/opt/panc-10.8"
 export PATH="$HOME/.local/opt/panc-10.8/bin:$PATH"
+```
 
+- Test the environment to see if the Java runtime environment returns a version,
+if the Pan compiler prints its help message and if Template Toolkit 
+```bash
 java -version
 panc --help
 perl -MTemplate -e 'print "$Template::VERSION\n"'
 ```
 
-From this repository, clone the matching Pan library and the component
-source next to it.
+- From this repository, clone the matching Pan library and the component source
+next to it.
 
 ```bash
 git clone --depth 1 --branch 26.2.0 https://github.com/quattor/template-library-core.git ../template-library-core
@@ -90,6 +109,8 @@ git clone --depth 1 --branch configuration-modules-core-26.2.0 \
 ```
 
 Pass `--core DIR` or set `SUITE_CORE` if the Pan library lives elsewhere.
+
+
 The suite uses this checkout’s `metaconfig/` directory when present and
 otherwise looks for the sibling component checkout. Set
 `--metaconfig-dir DIR` or `SUITE_METACONFIG_DIR` to choose a fixture tree
@@ -193,12 +214,13 @@ echo -e 'Base test for config\n---\nmultiline\n---\n$wontmatch^\n' > tests/regex
 Commit this initial structure
 ```bash
 git add ./
-git commit -a -m "initial structure for service $service"
+git commit -a -m "Initial structure for service ${service}."
 ```
 
 ## Create the schema
 
-The schema needs to be created in the `pan` subdirectory of the service directory `metaconfig/$service`. The file should be called `schema.pan`.
+The schema needs to be created in the `pan` subdirectory of the service directory
+`metaconfig/$service`. The file should be called `schema.pan`.
 
 ```pan
 declaration template metaconfig/example/schema;
@@ -264,26 +286,27 @@ option = "[% option %]"
 ## Add unittests
 
 Each unittest consists of 2 parts:
-* an object template that will generate the profile
-* one or more files that contain regular expressions that will be tested against the 
+* An object template that will generate the profile
+* One or more files that contain regular expressions that will be tested against the 
 output produced by the TT module and the profile.
 
 The object template is compiled and outputted in JSON format using the pan-compiler. 
 Then the `json2tt.pl` script is used to generate the output from the JSON and the TT module.
 
-The testsuite takes care of the actual compilation and generation of the output, and the 
-running of the tests.
+The testsuite takes care of the actual compilation, generation of the output and
+the running of the tests.
 
-Only templates with `.pan` extension and that are either `unique`, `structure` or `object` templates are considered,
-all other will get an (non-fatal) error message. Subdirectories will not be checked for object templates.
+Only templates with `.pan` extension and that are either `unique`, `structure` or
+`object` templates are considered, all other will get an (non-fatal) error
+message. Subdirectories will not be checked for object templates.
 
 ### Flags
 
-### simple unittest
+### Simple Unittest
 
 The easiest example is a single object template with a single regexp file.
 
-#### profile
+#### Profile
 
 By default, the expected pan path is under `/metaconfig`.
 
@@ -300,15 +323,17 @@ prefix "/metaconfig/contents";
 
 ```
 
-* the schema is not validated in this `simple` template, but it can easily be done by adding 
+* The schema is not validated in this `simple` template, but it can easily be
+done by adding:
 ```pan
 include 'metaconfig/example/schema';
 bind "/metaconfig/example/contents" = example_service;
 ```
 
-But the preferred way is to create a proper `config.pan` file and use that as described below.
+But the preferred way is to create a proper `config.pan` file and use that as
+described below.
 
-#### regular expression
+#### Regular Expression
 
 Make a 3 block text file `tests/regexps/simple`, with `---` as block separator as follows
 
@@ -323,25 +348,29 @@ master
 description
 ```
 
-This will search the output for the words `name`, `hosts`, `port`, `master` and `description`.
+This will search the output for the words `name`, `hosts`, `port`, `master` and
+`description`.
 
-This is good for illustrating the principle, but is a lousy unittest. Check the `config` unittest below for proper testing.
+This is good for illustrating the principle, but is a lousy unittest. Check the
+`config` unittest below for proper testing.
 
-The filename `simple` has to match the object template you want to test with (in this case the `simple.pan` template).
+The filename `simple` has to match the object template you want to test with (in
+this case the `simple.pan` template).
 
-#### verify
+#### Verify
 
-You can verify this single unittest for the `example` service using
+You can verify this single unittest for the `example` service using:
 ```bash
 python3 ../../test/suite.py --service example --tests simple
 ```
 
-### config based unittest
+### Config-Based Unittest
 
-It is better to use a full blown template as will be used in the actual profiles. The added 
-advantage here is the `config.pan` and `schema.pan` from the `pan` directory are tested as well.
+It is better to use a full blown template as will be used in the actual profiles.
+The added advantage here is the `config.pan` and `schema.pan` from the `pan`
+directory are tested as well.
 
-#### profile
+#### Profile
 
 The profile `tests/profiles/config.pan` is similar to the simple one 
 (it are the same values after all we want to set), 
@@ -360,20 +389,28 @@ prefix "/software/components/metaconfig/services/{/etc/example/exampled.conf}/co
 
 ```
 
-The type binding and definition of the TT module are part of the `pan/config.pan` template, and this usage is very 
-close to actual usage in actual machine templates.
+The type binding and definition of the TT module are part of the `pan/config.pan`
+template, and this usage is very close to actual usage in actual machine
+templates.
 
-#### regular expressions
+#### Regular Expressions
 
-We will now make several regular expression tests, each in their own file and grouped in a directory called `config` (also matching the object profile name). The filenames in the directory are not relevant (but no addiditional directory structure is allowed).
+We will now make several regular expression tests, each in their own file and
+grouped in a directory called `config` (also matching the object profile name).
+The filenames in the directory are not relevant (but no addiditional directory
+structure is allowed).
 
-We need to set the `metaconfigservice=` flag to point the test infrastructure which metaconfig-controlled file this is supposed to test. 
-It is implied for each flag that starts with a `/` (seen as absolute path to the metaconfig-controlled file).
+We need to set the `metaconfigservice=` flag to point the test infrastructure
+which metaconfig-controlled file this is supposed to test. It is implied for
+each flag that starts with a `/` (seen as absolute path to the
+metaconfig-controlled file).
 
-In principle only one of the regexp tests should set this flag (and if multiple ones are set, they all have to be equal). 
-You cannot test different metaconfig file paths from the same profile.
+In principle only one of the regexp tests should set this flag (and if multiple
+ones are set, they all have to be equal). You cannot test different metaconfig
+file paths from the same profile.
 
-Lets start with a regexp test identical to the `simple` test above, `tests/regexps/config/base`:
+Lets start with a regexp test identical to the `simple` test above,
+`tests/regexps/config/base`:
 
 ```
 Simple base test
@@ -389,8 +426,9 @@ description
 
 The tag `/etc/example/exampled.conf` is the equivalent of `metaconfigservice=/etc/example/exampled.conf`.
 
-
-A 2nd better regexp test `tests/regexps/config/not_so_simple` uses the `multiline` flag, where the regular expressions are all interpreted as multiline regular expressions.
+A second, better regexp test `tests/regexps/config/not_so_simple` uses the
+`multiline` flag, where the regular expressions are all interpreted as multiline
+regular expressions.
 
 ```
 Basic multiline test
@@ -406,10 +444,12 @@ multiline
 = ### COUNT 5
 ```
 
-This test also uses the special directive ` ### COUNT X` (mind the leading space; X is number, can be 0 or more), where this regular 
-expression is expected to occur exactly X times (in this case, we expect 5 `=` characters).
+This test also uses the special directive ` ### COUNT X` (mind the leading
+space; X is number, can be 0 or more), where this regular expression is
+expected to occur exactly X times (in this case, we expect 5 `=` characters).
 
-A 3rd regexp test `tests/regexps/config/neg` checks if certain regular expression do not match using the `negate` flag.
+A third regexp test `tests/regexps/config/neg` checks if certain regular
+expression do not match using the `negate` flag.
 
 ```
 Basic negate test
@@ -424,14 +464,16 @@ negate
 ^description
 ```
 
-This tests that the expected fields can't start at the beginning of the line, 
-whitespace must be inserted before. 
-(The `FILTER indent` TT inserts 4 spaces, as tested with the `\s{4}` in the multiline regexp above.)
+This tests that the expected fields can't start at the beginning of the line,
+whitespace must be inserted before. (The `FILTER indent` TT inserts 4 spaces,
+as tested with the `\s{4}` in the multiline regexp above).
 
-If one only needs to check that a single regular expression does not occur, one can also use ` ### COUNT 0`, without 
-having to make a separate regexp test with the negate flag.
+If one only needs to check that a single regular expression does not occur, one
+can also use ` ### COUNT 0`, without having to make a separate regexp test with
+the negate flag.
 
-A 4th regexp test `tests/regexps/config/value` uses full value checks, which is interesting to have, but harder to maintain and review.
+A fourth regexp test `tests/regexps/config/value` uses full value checks, which
+is interesting to have, but harder to maintain and review.
 
 ```
 Basic value test
@@ -449,25 +491,25 @@ multiline
 
 Mind that the order of occurrence is not tested.
 
-#### verify
+#### Verify
 
 You can verify this single unittest for the `example` service using
 ```bash
 python3 ../../test/suite.py --service example --tests config
 ```
 
-(this will run all 4 regexps files)
+(This will run all 4 regexps files)
 
-### other possible tests
+### Other Possible Tests
 
-* a test for the optional `option` field: a new test profile is required that has 
-the optional field configured, and it also requires one or more regexp tests to verify
-at least the `option` field in the output, and possibly also the quoted value.
+* A test for the optional `option` field: a new test profile is required that has 
+the optional field configured, and it also requires one or more regexp tests to
+verify at least the `option` field in the output, and possibly also the quoted value.
 
+## Result Filestructure
 
-## Result filestructure
-
-Generating all files as discussed above generates following file tree in the `metaconfig/example` directory
+Generating all files as discussed above generates following file tree in the
+`metaconfig/example` directory.
 
 ```
 main.tt
