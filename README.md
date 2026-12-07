@@ -246,7 +246,7 @@ git commit -a -m "Initial structure for service ${service}."
 
 ### Define the Schema for the Example Service
 
-We created the schema in the `pan` subdirectory of the service directory,
+We created the schema in the `pan` sub-directory of the service directory,
 `metaconfig/$service`. This file is named `schema.pan` and contains the
 appropriate template declaration but no pan code so far.
 
@@ -273,7 +273,7 @@ type example_service = {
 
 ### Create a Config Template for the Metaconfig Service (optional)
 
-We created a reference config file in the `pan` subdirectory of the service
+We created a reference config file in the `pan` sub-directory of the service
 directory, `metaconfig/$service`. This file is named `config.pan` and contains
 the appropriate template declaration but no pan code so far.
 
@@ -315,144 +315,82 @@ name = {
 }
 ```
 
-* `FILTER indent` creates the indentation in the rendered config file.
-* The TT file formats lists of strings, booleans, and integers by type.
-* Remaining values in this schema are strings and are quoted.
-* The previewer supports the same `is_boolean` and `is_long` predicates used by Quattor for these types.
-* Absent optional fields have no pair to render.
-* TT is known for newline issues, so be careful if the config files are sensitive to this (is this still an issue 11 years later?).
+- `FILTER indent` creates the indentation in the rendered config file.
+- The TT file formats lists of strings, booleans, and integers by type.
+- Remaining values in this schema are strings and are quoted.
+- The previewer supports the same `is_boolean` and `is_long` predicates used by
+  Quattor for these types.
+- This incorporates updates made to ncm-metaconfig since 2015, allowing the
+  developer/maintainer to take a more programmatic approach, such that keys do
+  not have to be hard-coded in the TT files. This approach can permit additional
+  key/value pairs to be added to the schema at a later date, without the need to
+  modify the TT file.
+- Absent optional fields have no pair to render.
+- TT is known for newline issues, so be careful if the config files are
+  sensitive to this (is this still an issue 11 years later?).
 
-### Add Unit Tests
+### Test the New Metaconfig Service
 
-Each unittest consists of 2 parts:
-* An object template that will generate the profile
-* One or more files that contain regular expressions that will be tested against the 
-output produced by the TT module and the profile.
-
-The object template is compiled and outputted in JSON format using the pan-compiler. 
-Then the `json2tt.pl` script is used to generate the output from the JSON and the TT module.
-
-The testsuite takes care of the actual compilation, generation of the output and
-the running of the tests.
-
-Only templates with `.pan` extension and that are either `unique`, `structure` or
-`object` templates are considered, all other will get an (non-fatal) error
-message. Subdirectories will not be checked for object templates.
-
-### Flags
-
-### Simple Unittest
-
-The easiest example is a single object template with a single regexp file.
-
-#### Profile
+#### Create an Object Template to Be Compiled into a Profile
 
 By default, the expected pan path is under `/metaconfig`.
 
-Create the profile `tests/profiles/simple.pan` as follows:
-```pan
-object template simple;
-
-"/metaconfig/module" = "example/main";
-prefix "/metaconfig/contents";
-"hosts" = list("server1", "server2");
-"port" = 800;
-"master" = false;
-"description" = "My example";
-
-```
-
-* The schema is not validated in this `simple` template, but it can easily be
-done by adding:
-```pan
-include 'metaconfig/example/schema';
-bind "/metaconfig/example/contents" = example_service;
-```
-
-But the preferred way is to create a proper `config.pan` file and use that as
-described below.
-
-#### Regular Expression
-
-Make a 3 block text file `tests/regexps/simple`, with `---` as block separator as follows
-
-```
-Simple test
----
----
-name
-hosts
-port
-master
-description
-```
-
-This will search the output for the words `name`, `hosts`, `port`, `master` and
-`description`.
-
-This is good for illustrating the principle, but is a lousy unittest. Check the
-`config` unittest below for proper testing.
-
-The filename `simple` has to match the object template you want to test with (in
-this case the `simple.pan` template).
-
-#### Verify
-
-You can verify this single unittest for the `example` service using:
-```bash
-python3 ../../test/suite.py --service example --tests simple
-```
-
-### Config-Based Unittest
-
-It is better to use a full blown template as will be used in the actual profiles.
-The added advantage here is the `config.pan` and `schema.pan` from the `pan`
-directory are tested as well.
-
-#### Profile
-
-The profile `tests/profiles/config.pan` is similar to the simple one 
-(it are the same values after all we want to set), 
-but by targetting `metaconfig` usage, a different prefix is required.
-
+- Create the profile `tests/profiles/config.pan` as follows:
 ```pan
 object template config;
 
 include 'metaconfig/example/config';
 
-prefix "/software/components/metaconfig/services/{/etc/example/exampled.conf}/contents";
-"hosts" = list("server1", "server2");
-"port" = 800;
-"master" = false;
-"description" = "My example";
+prefix '/software/components/metaconfig/services/{/etc/example/exampled.conf}/contents';
+'hosts' = list('server1', 'server2');
+'port' = 800;
+'master' = false;
+'description' = 'My example';
+#'option' = 'Quattor is awesome!';
 
 ```
 
 The type binding and definition of the TT module are part of the `pan/config.pan`
-template, and this usage is very close to actual usage in actual machine
-templates.
+template.
+
+#### Create Unit Tests
+
+Each unit test consists of 2 parts:
+- An object template that will generate the profile.
+- One or more files that contain regular expressions that will be tested against the
+  output produced by the TT module and the profile.
+
+This is how the test suite works:
+- The object template is compiled into a profile in JSON format using the
+  pan-compiler.
+- Then the `json2tt.pl` script is then used to generate the configuration file
+  using the JSON profile and the TT module.
+- The testsuite takes care of the actual compilation, generation of the output
+  and the running of the tests.
+- Only templates with `.pan` extension that have a type declaration of `unique`,
+  `structure` or `object` are allowed, all others will get a non-fatal error
+  message. Sub-directories will not be checked for object templates.
 
 #### Regular Expressions
 
 We will now make several regular expression tests, each in their own file and
-grouped in a directory called `config` (also matching the object profile name).
-The filenames in the directory are not relevant (but no addiditional directory
-structure is allowed).
+grouped in a directory called `config` (it is by design that this matches the
+object template name). The filenames in the directory are not relevant (but no
+addiditional directory structure is allowed).
 
-We need to set the `metaconfigservice=` flag to point the test infrastructure
-which metaconfig-controlled file this is supposed to test. It is implied for
-each flag that starts with a `/` (seen as absolute path to the
-metaconfig-controlled file).
+We need to set the `metaconfigservice=` flag to point the test suite to the
+metaconfig-controlled file that it is to test. It is implied for each flag
+that starts with a `/` (seen as absolute path to the metaconfig-controlled
+file).
 
-In principle only one of the regexp tests should set this flag (and if multiple
-ones are set, they all have to be equal). You cannot test different metaconfig
+In principle, only one of the regexp tests should set this flag, but if multiple
+ones are set, they all have to be the same. You cannot test different metaconfig
 file paths from the same profile.
 
-Lets start with a regexp test identical to the `simple` test above,
-`tests/regexps/config/base`:
-
+- Create a basic regexp test file, `tests/regexps/config/basic`, in the format
+of a three-block text file with `---` as a block separator:
 ```
-Simple base test
+Basic test for config
 ---
 /etc/example/exampled.conf
 ---
@@ -463,14 +401,15 @@ master
 description
 ```
 
-The tag `/etc/example/exampled.conf` is the equivalent of `metaconfigservice=/etc/example/exampled.conf`.
+The tag `/etc/example/exampled.conf` is the equivalent of
+`metaconfigservice=/etc/example/exampled.conf`.
 
-A second, better regexp test `tests/regexps/config/not_so_simple` uses the
-`multiline` flag, where the regular expressions are all interpreted as multiline
-regular expressions.
-
+- Create a second, slightly more sophisticated regexp test,
+`tests/regexps/config/basic-multiline`, which uses the `multiline` flag. This
+causes the regular expressions to be interpreted as multiline regular
+expressions:
 ```
-Basic multiline test
+Basic multiline test for config
 ---
 /etc/example/exampled.conf
 multiline
@@ -483,15 +422,15 @@ multiline
 = ### COUNT 5
 ```
 
-This test also uses the special directive ` ### COUNT X` (mind the leading
-space; X is number, can be 0 or more), where this regular expression is
-expected to occur exactly X times (in this case, we expect 5 `=` characters).
+This test also uses the special directive ` ### COUNT N` (note the leading
+space character; N is number, which can be 0 or more), where this regular
+expression is expected to occur exactly N times (in this case, we
+expect 5 `=` characters).
 
-A third regexp test `tests/regexps/config/neg` checks if certain regular
-expression do not match using the `negate` flag.
-
+- Create a third regexp test `tests/regexps/config/basic-multiline-negation` to
+check if certain regular expressions do not match using the `negate` flag:
 ```
-Basic negate test
+Basic multiline test with negation for config
 ---
 /etc/example/exampled.conf
 multiline
@@ -503,19 +442,20 @@ negate
 ^description
 ```
 
-This tests that the expected fields can't start at the beginning of the line,
-whitespace must be inserted before. (The `FILTER indent` TT inserts 4 spaces,
-as tested with the `\s{4}` in the multiline regexp above).
+This tests that the expected fields do not start at the beginning of the line;
+whitespace must have been inserted between the beginning of the line and the
+field name. The `FILTER indent` in the TT file inserts 4 spaces, as tested with
+the `\s{4}` in the multiline regexp above.
 
 If one only needs to check that a single regular expression does not occur, one
 can also use ` ### COUNT 0`, without having to make a separate regexp test with
 the negate flag.
 
-A fourth regexp test `tests/regexps/config/value` uses full value checks, which
-is interesting to have, but harder to maintain and review.
-
+Create a fourth regexp test `tests/regexps/config/basic-multiline-value` which
+uses full key and value checks, which is interesting to have but harder to
+maintain and review:
 ```
-Basic value test
+Basic multiline value test for config
 ---
 /etc/example/exampled.conf
 multiline
@@ -528,40 +468,36 @@ multiline
 ^}$
 ```
 
-Mind that the order of occurrence is not tested.
+Note that the order of occurrence of key/value pairs is not tested.
 
-#### Verify
+#### Verify the Rendered Configuration File
 
-You can verify this single unittest for the `example` service using
+- Verify this single unit test for the `example` service using:
 ```bash
-python3 ../../test/suite.py --service example --tests config
+python3 test/suite.py --service example --tests config
 ```
 
-(This will run all 4 regexps files)
+This will run all 4 regexps files.
 
 ### Other Possible Tests
 
-* A test for the optional `option` field: a new test profile is required that has 
-the optional field configured, and it also requires one or more regexp tests to
-verify at least the `option` field in the output, and possibly also the quoted value.
+- A test for the optional `option` field:
+A new test object template is required that has the `option` field configured
+and it also requires one or more regexp tests to verify the `option` field is
+present in the configuration file rendered. This may also include a test for
+the value of quoted string.
 
-## Result Filestructure
+## Resulting File Structure
 
-Generating all files as discussed above generates following file tree in the
-`metaconfig/example` directory.
-
+- Generating all the files as discussed will generate the following file tree in
+  the `metaconfig/example` directory:
 ```
 main.tt
 pan/config.pan
 pan/schema.pan
-tests/regexps/simple
-tests/regexps/config/base
-tests/regexps/config/not_so_simple
-tests/regexps/config/value
-tests/regexps/config/neg
 tests/profiles/config.pan
-tests/profiles/simple.pan
+tests/regexps/config/basic
+tests/regexps/config/basic-multiline
+tests/regexps/config/basic-multiline-negation
+tests/regexps/config/basic-multiline-value
 ```
-
-Also see https://github.com/hpcugent/config-templates/pull/50
-
