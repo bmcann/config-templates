@@ -1,4 +1,4 @@
-# Previewer for config files rendered by ncm-metaconfig
+# Previewer for Config Files Rendered by ncm-metaconfig
 
 This previewer compiles JSON profiles with `panc` (the Pan language compiler),
 reads the configuration for the metaconfig service from the compiled profile
