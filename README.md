@@ -17,12 +17,23 @@ to stdout, so the user can inspect it or redirect it to a local file. The
 previewer covers TT rendering from JSON data, common `CCM` TT helpers, the
 component’s preamble and the final newline.
 
-REVIEW THIS SECTION
-Live CCM element APIs (such as `CCM.element`), typed scalar conversions,
-`convert` rules, other Quattor serialisers and component actions are outside
-its scope. The previewer retains the legacy `json` and `general` modes, the
-latter requires Perl’s `Config::General`.
-END
+TT files can use `value.is_boolean` and `value.is_long` to check whether a JSON
+value is a boolean or an integer. For example, a template can render `false` as
+`FALSE`, print the integer `800` as-is and keep the string `"800"` quoted.
+
+The previewer uses values from the compiled JSON. Use the Quattor client to
+exercise live CCM element APIs such as `CCM.element`, conversions specified
+by service `convert` rules, other Quattor serialisers or component actions.
+
+The previewer also retains the availability of two built-in output modes,
+`json` and `general`. The `json` mode renders the contents of configuration file
+as compact JSON with sorted keys, it requires Perl's `JSON::XS` module.
+
+The `general` mode renders the contents of the configuration in an Apache-style
+configuration format and requires Perl’s `Config::General` module. Use of
+these modes is selected by setting `"module" = "json";` or
+`"module" = "general";` in the Pan code. When used, both modes pass data
+directly to their respective serialiser instead of to Template Toolkit.
 
 # Installation
 
@@ -44,7 +55,7 @@ Choose your installation source for the Perl Template Toolkit.
 
 - As an RPM from the EPEL repository:
 ```bash
-dnf install perl-Template-Toolkit perl-devel
+dnf install perl-devel perl-Config-General perl-JSON-XS perl-Template-Toolkit
 ```
 
 - Or as a Perl module from CPAN:
@@ -71,6 +82,8 @@ brew install python@3.13 perl cpanminus openjdk@17
 export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
 export PATH="$(brew --prefix python@3.13)/libexec/bin:$(brew --prefix perl)/bin:$JAVA_HOME/bin:$PATH"
 export PREVIEW_PERL="$HOME/.local/metaconfig-perl"
+# The json module is likely to be present on the system already, but if it is
+# not, add "JSON::XS" to the end of the next line
 command -v cpanm >/dev/null && perl "$(command -v cpanm)" --no-lwp --no-wget --mirror https://www.cpan.org --mirror-only --local-lib-contained "$PREVIEW_PERL" Template Config::General
 export PERL5LIB="$PREVIEW_PERL/lib/perl5${PERL5LIB:+:$PERL5LIB}"
 ```
@@ -107,8 +120,8 @@ modules print their version numbers:
 java -version
 panc --help
 perl -MTemplate -e 'print "$Template::VERSION\n"'
-perl -MJSON::XS -e 'print "$JSON::XS::VERSION\n"'
 perl -MConfig::General -e 'print "$Config::General::VERSION\n"'
+perl -MJSON::XS -e 'print "$JSON::XS::VERSION\n"'
 ```
 
 - From this repository, clone the matching Pan library and the component source
