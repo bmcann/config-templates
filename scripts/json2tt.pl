@@ -117,6 +117,22 @@ if (!defined($opts{template}) && defined($module) && $module eq 'json') {
 } elsif (!defined($opts{template}) && defined($module) && $module eq 'general') {
     require Config::General;
     $output = Config::General->new($contents)->save_string();
+} elsif (!defined($opts{template}) && defined($module) && $module eq 'tiny') {
+    require Config::Tiny;
+    die "The tiny renderer requires a hash of INI settings\n" unless ref($contents) eq 'HASH';
+
+    my $config = Config::Tiny->new();
+    for my $key (keys %$contents) {
+        my $value = $contents->{$key};
+        if (ref($value) eq 'HASH') {
+            $config->{$key} = {%$value, %{$config->{$key} // {}}};
+        } elsif (!ref($value) || JSON::PP::is_bool($value)) {
+            $config->{_}{$key} = $value;
+        } else {
+            die "INI setting '$key' must be a scalar or a section hash\n";
+        }
+    }
+    $output = $config->write_string();
 } else {
     die "No module found in profile; supply --template NAME\n"
         unless defined($opts{template}) || defined($module);

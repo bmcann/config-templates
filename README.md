@@ -25,15 +25,19 @@ The previewer uses values from the compiled JSON. Use the Quattor client to
 exercise live CCM element APIs such as `CCM.element`, conversions specified
 by service `convert` rules, other Quattor serialisers or component actions.
 
-The previewer also retains the availability of two built-in output modes,
-`json` and `general`. The `json` mode renders the contents of configuration file
-as compact JSON with sorted keys, it requires Perl's `JSON::XS` module.
+The previewer provides three built-in output modes in addition to Template
+Toolkit. To use one of these, select for it in your Pan code. When used, these
+modes pass data directly to their respective serialiser instead of passing it
+to Template Toolkit.
 
-The `general` mode renders the contents of the configuration in an Apache-style
-configuration format and requires Perl’s `Config::General` module. Use of
-these modes is selected by setting `"module" = "json";` or
-`"module" = "general";` in the Pan code. When used, both modes pass data
-directly to their respective serialiser instead of to Template Toolkit.
+| Module Name | Output Rendering                                   |
+| ----------- | -------------------------------------------------- |
+| `general`   | Apache-style configuration using `Config::General` |
+| `json`      | Compact JSON with sorted keys using `JSON::XS`     |
+| `tiny`      | INI configuration using `Config::Tiny`             |
+
+For example, set `"module" = "tiny";` to render top-level settings before any
+section headers. A nested hash creates a named INI section.
 
 # Installation
 
@@ -55,14 +59,14 @@ Choose your installation source for the Perl Template Toolkit.
 
 - As an RPM from the EPEL repository:
 ```bash
-dnf install perl-devel perl-Config-General perl-JSON-XS perl-Template-Toolkit
+dnf install perl-devel perl-Config-General perl-Config-Tiny perl-JSON-XS perl-Template-Toolkit
 ```
 
 - Or as a Perl module from CPAN:
 ```bash
 dnf install perl-App-cpanminus perl-devel
 export PREVIEW_PERL="$HOME/.local/metaconfig-perl"
-cpanm --no-lwp --no-wget --mirror https://www.cpan.org --mirror-only --local-lib-contained "$PREVIEW_PERL" Template Config::General
+cpanm --no-lwp --no-wget --mirror https://www.cpan.org --mirror-only --local-lib-contained "$PREVIEW_PERL" Template Config::General Config::Tiny
 export PERL5LIB="$PREVIEW_PERL/lib/perl5${PERL5LIB:+:$PERL5LIB}"
 ```
 
@@ -84,7 +88,7 @@ export PATH="$(brew --prefix python@3.13)/libexec/bin:$(brew --prefix perl)/bin:
 export PREVIEW_PERL="$HOME/.local/metaconfig-perl"
 # The json module is likely to be present on the system already, but if it is
 # not, add "JSON::XS" to the end of the next line
-command -v cpanm >/dev/null && perl "$(command -v cpanm)" --no-lwp --no-wget --mirror https://www.cpan.org --mirror-only --local-lib-contained "$PREVIEW_PERL" Template Config::General
+command -v cpanm >/dev/null && perl "$(command -v cpanm)" --no-lwp --no-wget --mirror https://www.cpan.org --mirror-only --local-lib-contained "$PREVIEW_PERL" Template Config::General Config::Tiny
 export PERL5LIB="$PREVIEW_PERL/lib/perl5${PERL5LIB:+:$PERL5LIB}"
 ```
 
@@ -120,6 +124,7 @@ modules print their version numbers:
 java -version
 panc --help
 perl -MTemplate -e 'print "$Template::VERSION\n"'
+perl -MConfig::Tiny -e 'print "$Config::Tiny::VERSION\n"'
 perl -MConfig::General -e 'print "$Config::General::VERSION\n"'
 perl -MJSON::XS -e 'print "$JSON::XS::VERSION\n"'
 ```
