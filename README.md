@@ -123,10 +123,10 @@ modules print their version numbers:
 ```bash
 java -version
 panc --help
-perl -MTemplate -e 'print "$Template::VERSION\n"'
-perl -MConfig::Tiny -e 'print "$Config::Tiny::VERSION\n"'
 perl -MConfig::General -e 'print "$Config::General::VERSION\n"'
+perl -MConfig::Tiny -e 'print "$Config::Tiny::VERSION\n"'
 perl -MJSON::XS -e 'print "$JSON::XS::VERSION\n"'
+perl -MTemplate -e 'print "$Template::VERSION\n"'
 ```
 
 - From this repository, clone the matching Pan library and the component source
